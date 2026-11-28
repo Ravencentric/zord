@@ -46,6 +46,7 @@ build-backend = "hatchling.build"
 preset = "all"
 python-platform = "all"
 project-includes = ["tasks.py", "src/**/*.py", "tests/**/*.py"]
+search-path = ["src", "."]
 
 [tool.pyrefly.errors]
 explicit-any = false
