@@ -53,8 +53,17 @@ def task[**P, R](
 
 @dataclass(frozen=True, slots=True)
 class TaskRegistry:
-    file: Path
     store: Mapping[TaskId, Task]
+
+    @classmethod
+    def from_tasks(cls, *funcs: TaskFn[..., object]) -> TaskRegistry:
+        store: dict[TaskId, Task] = {}
+        for func in funcs:
+            task = Task.from_fn(func)
+            if task.id in store:
+                raise DuplicateTaskIdError(task.id)
+            store[task.id] = task
+        return cls(store)
 
     @classmethod
     def load(cls, file: Path) -> TaskRegistry:
@@ -80,16 +89,12 @@ class TaskRegistry:
         except (Exception, SystemExit) as source:
             raise InvalidTaskFileError(file) from source
 
-        store: dict[TaskId, Task] = {}
-        for func in vars(module).values():
-            spec = getattr(func, MARKER, None)
-            if spec is not None:
-                task = Task.new(func, spec)
-                if task.id in store:
-                    raise DuplicateTaskIdError(task.id)
-                store[task.id] = task
-
-        return cls(file, store)
+        funcs = [
+            func
+            for func in vars(module).values()
+            if getattr(func, MARKER, None) is not None
+        ]
+        return cls.from_tasks(*funcs)
 
     def all(self) -> tuple[Task, ...]:
         return tuple(self.store.values())

@@ -79,7 +79,13 @@ def cli(argv: Sequence[str] | None = None) -> int:
     return execute(cmd, registry)
 
 
-def execute(cmd: Command, registry: TaskRegistry, /) -> int:
+def execute(
+    cmd: Command,
+    registry: TaskRegistry,
+    /,
+    *,
+    taskfile: str = TASKFILE,
+) -> int:
     try:
         match cmd:
             case ZordFlag.DEFAULT:
@@ -99,7 +105,7 @@ def execute(cmd: Command, registry: TaskRegistry, /) -> int:
                 return run(first, *rest)
 
             case ZordFlag.LIST:
-                show(registry.all(), registry.file.name)
+                show(registry.all(), taskfile)
                 return 0
 
             case Invoke(name=name, argv=argv):

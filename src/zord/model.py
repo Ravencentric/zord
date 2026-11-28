@@ -78,6 +78,13 @@ class Task:
     signature: FixedSignature | VariadicSignature
 
     @classmethod
+    def from_fn(cls, func: TaskFn[..., object], /) -> Task:
+        spec = getattr(func, MARKER, None)
+        if not isinstance(spec, TaskSpec):
+            raise TypeError(f"{func.__name__!r} is not decorated with @task")
+        return cls.new(func, spec)
+
+    @classmethod
     def new(cls, func: TaskFn[..., object], spec: TaskSpec) -> Task:
         fname = func.__name__
         resolved = spec.name or fname

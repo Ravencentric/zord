@@ -645,7 +645,7 @@ def test_keyboard_interrupt(
 
 
 def test_empty_list_succeeds(capsys: pytest.CaptureFixture[str]) -> None:
-    registry = TaskRegistry(Path("tasks.py"), {})
+    registry = TaskRegistry({})
 
     assert execute(ZordFlag.LIST, registry) == 0
     captured = capsys.readouterr()
@@ -669,7 +669,7 @@ def test_list(capsys: pytest.CaptureFixture[str]) -> None:
         Task.new(sum, sum.__zord_taskspec__),
         Task.new(deploy, deploy.__zord_taskspec__),
     )
-    registry = TaskRegistry(Path("tasks.py"), {task.id: task for task in tasks})
+    registry = TaskRegistry({task.id: task for task in tasks})
 
     assert execute(ZordFlag.LIST, registry) == 0
     captured = capsys.readouterr()
@@ -692,7 +692,7 @@ def test_default_rejects_empty_selection(
     def available() -> None: ...
 
     registered = Task.new(available, available.__zord_taskspec__)
-    registry = TaskRegistry(Path("tasks.py"), {registered.id: registered})
+    registry = TaskRegistry({registered.id: registered})
 
     assert execute(ZordFlag.DEFAULT, registry) == 2
     captured = capsys.readouterr()
@@ -722,7 +722,7 @@ def test_invoked_task_keeps_live_and_captured_output_separate(
         command.capture()
 
     registered = Task.new(emit, emit.__zord_taskspec__)
-    registry = TaskRegistry(Path("tasks.py"), {registered.id: registered})
+    registry = TaskRegistry({registered.id: registered})
 
     assert execute(Invoke("emit", ("payload\ncontinued",)), registry) == 0
     captured = capfd.readouterr()
@@ -770,7 +770,7 @@ def test_multiple_tasks_stop_at_first_failure(
         Task.new(fail, fail.__zord_taskspec__),
         Task.new(later, later.__zord_taskspec__),
     )
-    registry = TaskRegistry(Path("tasks.py"), {task.id: task for task in tasks})
+    registry = TaskRegistry({task.id: task for task in tasks})
 
     assert execute(command, registry) == 1
     assert called == ["check", "fail"]
@@ -801,7 +801,7 @@ def test_system_exit_is_task_failure(
         Task.new(stop, stop.__zord_taskspec__),
         Task.new(later, later.__zord_taskspec__),
     )
-    registry = TaskRegistry(Path("tasks.py"), {task.id: task for task in tasks})
+    registry = TaskRegistry({task.id: task for task in tasks})
 
     assert execute(RunSelected(("stop", "later")), registry) == 1
     assert called == ["stop"]
@@ -823,7 +823,7 @@ def test_repeated_task_runs_once_per_occurrence(
         called.append("repeat")
 
     registered = Task.new(repeat, repeat.__zord_taskspec__)
-    registry = TaskRegistry(Path("tasks.py"), {registered.id: registered})
+    registry = TaskRegistry({registered.id: registered})
 
     assert execute(RunSelected(("repeat", "repeat")), registry) == 0
     assert called == ["repeat", "repeat"]
@@ -858,7 +858,7 @@ def test_invalid_selection_does_not_start_any_tasks(
         Task.new(first, first.__zord_taskspec__),
         Task.new(last, last.__zord_taskspec__),
     )
-    registry = TaskRegistry(Path("tasks.py"), {task.id: task for task in tasks})
+    registry = TaskRegistry({task.id: task for task in tasks})
 
     assert execute(RunSelected(("first", bad_name, "last")), registry) == 2
     assert called == []
@@ -897,7 +897,7 @@ def test_invalid_task_id_diagnostic(
     expected: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    registry = TaskRegistry(Path("tasks.py"), {})
+    registry = TaskRegistry({})
 
     assert execute(RunSelected((name,)), registry) == 2
     captured = capsys.readouterr()
@@ -941,10 +941,7 @@ def test_missing_separator_hint(
     def greet(name: str = "world") -> None: ...
 
     registered = Task.new(greet, greet.__zord_taskspec__)
-    registry = TaskRegistry(
-        Path("tasks.py"),
-        {registered.id: registered},
-    )
+    registry = TaskRegistry({registered.id: registered})
 
     assert execute(RunSelected(("greet", argument)), registry) == 2
     captured = capsys.readouterr()
@@ -965,7 +962,7 @@ def test_close_task_match_wins_over_missing_separator_hint(
         Task.new(lint, lint.__zord_taskspec__),
         Task.new(test, test.__zord_taskspec__),
     )
-    registry = TaskRegistry(Path("tasks.py"), {task.id: task for task in tasks})
+    registry = TaskRegistry({task.id: task for task in tasks})
 
     assert execute(RunSelected(("lint", "tes")), registry) == 2
     captured = capsys.readouterr()
