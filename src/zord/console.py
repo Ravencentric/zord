@@ -60,11 +60,11 @@ def can_colorize() -> bool:
         return sys.stdout.isatty() and sys.stderr.isatty()
 
 
-def render(s: str) -> str:
-    color = can_colorize()
+def render(s: str, /, *, color: bool | None = None) -> str:
+    use_color = can_colorize() if color is None else color
 
     for style in Style:
-        if color:
+        if use_color:
             s = s.replace(style.marker, style.to_ansi())
         else:
             s = s.replace(style.marker, "")
@@ -72,8 +72,8 @@ def render(s: str) -> str:
     return s
 
 
-def stdout(s: str, /) -> None:
-    if s:
+def stdout(s: str, /, *, markup: bool = True) -> None:
+    if s and markup:
         s = render(s)
     print(s, file=sys.stdout, flush=True)
 
@@ -84,11 +84,11 @@ def stderr(s: str, /, *, end: str = "\n", markup: bool = True) -> None:
     print(s, file=sys.stderr, end=end, flush=True)
 
 
-def heading(name: str, /) -> str:
-    return render(f"[dim]──[/] [cyan]{name}[/]")
+def heading(name: str, /, *, color: bool | None = None) -> str:
+    return render(f"[dim]──[/] [cyan]{name}[/]", color=color)
 
 
-def command(program: str, /, *args: str) -> str:
+def command(program: str, /, *args: str, color: bool | None = None) -> str:
     argv = []
     for arg in (program, *args):
         lines = arg.splitlines()
@@ -108,17 +108,18 @@ def command(program: str, /, *args: str) -> str:
     executable = shellquoter((executable,))
     arguments = f" {shellquoter(arguments)}" if arguments else ""
     prompt = "$"
-    if can_colorize():
+    use_color = can_colorize() if color is None else color
+    if use_color:
         prompt = f"{Style.YELLOW}${Style.RESET}"
         executable = f"{Style.MAGENTA}{executable}{Style.RESET}"
 
     return f"{prompt} {executable}{arguments}"
 
 
-def status(returncode: int, /) -> str:
+def status(returncode: int, /, *, color: bool | None = None) -> str:
     if returncode == 0:
-        return render("[green]✓[/] [dim](captured)[/]")
-    return render(f"[red]✗[/] [dim](exit {returncode})[/]")
+        return render("[green]✓[/] [dim](captured)[/]", color=color)
+    return render(f"[red]✗[/] [dim](exit {returncode})[/]", color=color)
 
 
 def error(s: str, /) -> None:

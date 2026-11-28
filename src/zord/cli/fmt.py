@@ -78,7 +78,7 @@ class SourceLocation:
     def padding(self) -> str:
         return " " * len(str(self.lineno))
 
-    def render(self) -> str:
+    def render(self, *, color: bool | None = None) -> str:
         """
         Render a rustc-like diagnostic.
 
@@ -102,19 +102,21 @@ class SourceLocation:
         # +1 because editors expect 1-based index when it comes to code location.
         col = f":{start + 1}" if start is not None else ""
         arrow = (
-            f"{padding}{console.render('[cyan]-->[/]')} "
+            f"{padding}{console.render('[cyan]-->[/]', color=color)} "
             f"{relpath(self.filename)}:{lineno}{col}"
         )
 
         # The "in func()" part, if any.
         context = (
-            console.render(f" in [magenta]{self.function}()[/]")
+            console.render(f" in [magenta]{self.function}()[/]", color=color)
             if self.function
             else ""
         )
 
-        margin = console.render(f"{padding} [cyan]|[/]")
-        excerpt = f"{console.render(f'[cyan]{lineno} |[/]')} {line.expandtabs()}"
+        margin = console.render(f"{padding} [cyan]|[/]", color=color)
+        excerpt = (
+            f"{console.render(f'[cyan]{lineno} |[/]', color=color)} {line.expandtabs()}"
+        )
 
         # Python may omit columns with PYTHONNODEBUGRANGES (Why is this a thing?)
         # https://docs.python.org/3/using/cmdline.html#envvar-PYTHONNODEBUGRANGES
@@ -127,7 +129,8 @@ class SourceLocation:
         # A point location still needs one caret.
         carets = "^" * max(1, right - left)
         underline = (
-            f"{margin} {' ' * left}{console.render(f'[red]{carets}[/]')}{context}"
+            f"{margin} {' ' * left}"
+            f"{console.render(f'[red]{carets}[/]', color=color)}{context}"
         )
         return f"{arrow}\n{margin}\n{excerpt}\n{underline}"
 
@@ -231,11 +234,11 @@ def cmderr(error: subprocess.CalledProcessError) -> str:
     return f"{name} terminated by {reason}"
 
 
-def report(error: ZordError) -> None:
-    """Print the exception chain to stderr."""
+def format_report(error: ZordError, /, *, color: bool | None = None) -> str:
+    """Format the exception chain for display, or return an empty string if none."""
     causes = error.causes()
     if not causes:
-        return
+        return ""
 
     blocks = []
     for i, cause in enumerate(causes):
@@ -246,7 +249,7 @@ def report(error: ZordError) -> None:
             block = prefix + cmderr(cause)
             stderr = cause.stderr
         else:
-            name = console.render(f"[magenta]{type(cause).__name__}[/]")
+            name = console.render(f"[magenta]{type(cause).__name__}[/]", color=color)
             text = cause.msg if isinstance(cause, SyntaxError) else str(cause)
 
             block = prefix + name
@@ -254,7 +257,7 @@ def report(error: ZordError) -> None:
                 block += f": {text}"
 
         location = location_of(cause)
-        excerpt = location.render() if location else ""
+        excerpt = location.render(color=color) if location else ""
         if excerpt:
             block += "\n\n" + indent(excerpt, "    ")
 
@@ -265,8 +268,8 @@ def report(error: ZordError) -> None:
 
         if stderr:
             padding = location.padding if location and excerpt else " "
-            arrow = console.render(f"{padding}[cyan]-->[/]")
-            margin = console.render(f"{padding} [cyan]|[/]")
+            arrow = console.render(f"{padding}[cyan]-->[/]", color=color)
+            margin = console.render(f"{padding} [cyan]|[/]", color=color)
             lines = "\n".join(
                 f"{margin} {line}" if line else margin for line in stderr.split("\n")
             )
@@ -274,8 +277,14 @@ def report(error: ZordError) -> None:
 
         blocks.append(block)
 
-    heading = console.render("[yellow]caused by:[/]")
-    console.stderr(f"\n{heading}\n" + "\n\n".join(blocks), markup=False)
+    heading = console.render("[yellow]caused by:[/]", color=color)
+    return f"{heading}\n" + "\n\n".join(blocks)
+
+
+def report(error: ZordError) -> None:
+    """Print the exception chain to stderr."""
+    if formatted := format_report(error):
+        console.stderr(f"\n{formatted}", markup=False)
 
 
 def failure(message: str, /) -> None:
@@ -330,34 +339,55 @@ def invoke(task: Task, /, *args: object, **kwargs: object) -> int:
     return 0
 
 
-def show(tasks: Sequence[Task], taskfile: str, /) -> None:
+def format_list(
+    tasks: Sequence[Task],
+    taskfile: str,
+    /,
+    *,
+    unicode: bool = True,
+    color: bool | None = None,
+) -> str:
+    """Format the task listing for display."""
     total = len(tasks)
     label = "task" if total == 1 else "tasks"
     legend = " (* = default)" if tasks else ""
-    prefix = "──"
+    prefix = "──" if unicode else "--"
 
-    # Workaround for Windows where the above prefix
-    # results in a unicode error.
-    try:
-        prefix.encode(sys.stdout.encoding or "utf-8")
-    except UnicodeEncodeError:
-        prefix = "--"
-
-    header = f"[dim]{prefix}[/] {taskfile}: [dim]{total} {label}{legend}[/]"
-    console.stdout(header)
+    lines = [
+        console.render(
+            f"[dim]{prefix}[/] {taskfile}: [dim]{total} {label}{legend}[/]",
+            color=color,
+        )
+    ]
 
     if not tasks:
-        return
+        return lines[0]
 
-    console.stdout("")
-    width = max(len(task.id) for task in tasks) + 1
+    lines.append("")
+    col_width = max(len(task.id) for task in tasks) + 1
+    dim_open = console.render("[dim]", color=color)
+    reset = console.render("[/]", color=color)
 
     for task in tasks:
-        star = "[yellow]*[/]" if task.default else " "
+        star = console.render("[yellow]*[/]", color=color) if task.default else " "
         description = task.description.splitlines()[0] if task.description else ""
-        desc = f"  [dim]{description}[/]" if description else ""
-        id = task.id.ljust(width) if description else task.id
-        console.stdout(f"  {star} [cyan]{id}[/]{desc}")
+        desc = f"  {dim_open}{description}{reset}" if description else ""
+        id = task.id.ljust(col_width) if description else task.id
+        styled_id = console.render(f"[cyan]{id}[/]", color=color)
+        lines.append(f"  {star} {styled_id}{desc}")
+
+    return "\n".join(lines)
+
+
+def show(tasks: Sequence[Task], taskfile: str, /) -> None:
+    prefix = "──"
+    try:
+        prefix.encode(sys.stdout.encoding or "utf-8")
+        unicode = True
+    except UnicodeEncodeError:
+        unicode = False
+
+    console.stdout(format_list(tasks, taskfile, unicode=unicode), markup=False)
 
 
 def diagnostic_for(error: TaskDefinitionError) -> tuple[str, str]:
