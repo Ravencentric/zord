@@ -10,7 +10,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from string.templatelib import Interpolation, Template, convert
-from types import NotImplementedType
+from types import MappingProxyType, NotImplementedType
 from typing import Any, final, overload, override
 
 from . import console
@@ -175,6 +175,18 @@ class Capture:
 
 @final
 @dataclass(frozen=True, slots=True)
+class CommandSpec:
+    """Read-only view of a command's resolved configuration."""
+
+    executable: Executable
+    args: tuple[str, ...]
+    cwd: Path | None
+    env: Mapping[str, str]
+    check: bool
+
+
+@final
+@dataclass(frozen=True, slots=True)
 class State:
     """The parsed configuration of a command."""
 
@@ -195,6 +207,24 @@ class Cmd:
 
     def __init__(self, executable: StrOrPath, /) -> None:
         object.__setattr__(self, "inner", State(Executable.parse(executable)))
+
+    @property
+    def argv(self) -> tuple[str, ...]:
+        """The full argument vector starting with the resolved executable path."""
+        state = self.inner
+        return (state.executable.inner, *state.args.inner)
+
+    @property
+    def spec(self) -> CommandSpec:
+        """Read-only snapshot of this command's resolved configuration."""
+        state = self.inner
+        return CommandSpec(
+            executable=state.executable,
+            args=state.args.inner,
+            cwd=state.cwd,
+            env=MappingProxyType(dict(sorted(state.env.inner))),
+            check=state.check,
+        )
 
     @override
     def __repr__(self) -> str:
