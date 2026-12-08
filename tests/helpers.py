@@ -13,6 +13,16 @@ from zord.cli.parser import TASKFILE, Command
 from zord.registry import TaskRegistry
 
 
+def textblock(text: str, /, *, end: str = "") -> str:
+    """Dedent a triple-quoted text block, trimming outer blank wrapper lines."""
+    lines = text.splitlines()
+    if lines and not lines[0].strip():
+        lines.pop(0)
+    if lines and not lines[-1].strip():
+        lines.pop()
+    return dedent("\n".join(lines)) + end
+
+
 def python_cmd(code: str, /) -> Cmd:
     """Build a Cmd that executes an inline Python snippet."""
     return Cmd(sys.executable).args("-c", dedent(code))
